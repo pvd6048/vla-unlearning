@@ -163,6 +163,20 @@ worker_kinds() {  # worker_kinds <free MiB>: what a GPU's worker runs (its optio
 }
 PIDS=()
 rm -f "$OUT"/worker_gpu*.log  # only this launch's worker logs are packed
+# Training sets the run's length: say so when fewer GPUs can train than the machine has big ones (round 3: another
+# program held 18 GB of an A6000, which then only evaluated, and the run took about twice as long).
+TRAINERS=0 BIG=0
+for line in "${GPUS[@]}"; do
+    IFS=', ' read -r index free used <<< "$line"
+    case "$(worker_kinds "$free")" in train*) TRAINERS=$((TRAINERS + 1)) ;; esac
+    total=$((free + used))
+    [ "$total" -ge "$TRAIN_FREE_MIB" ] && BIG=$((BIG + 1))
+done
+if [ "$DRIFT_ONLY" = 0 ] && [ "$TRAINERS" -lt "$BIG" ]; then
+    echo "WARNING: only $TRAINERS of the $BIG GPUs big enough to train have $TRAIN_FREE_MIB MiB free (other programs use the" \
+         "rest): the trainings run on $TRAINERS GPU(s), so the run takes about $(awk "BEGIN {printf \"%.1f\", $BIG / $TRAINERS}")x" \
+         "as long. Free the GPUs and start it again to use all of them (finished work is kept)."
+fi
 for line in "${GPUS[@]}"; do
     IFS=', ' read -r index free used <<< "$line"
     kinds=$(worker_kinds "$free")

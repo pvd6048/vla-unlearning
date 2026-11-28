@@ -10,7 +10,10 @@ An item marked "optional": true (the calibration's drift features) is run like a
 counts as complete without it: if it fails, that is reported, not an error.
 The worker repeatedly takes the first item, in plan order, that is not done, not failed, ready (a
 train item needs its parent trained, the other kinds their node) and not taken by another worker,
-and runs it in a subprocess: vlu.run_op, slurm/eval.sbatch or vlu.drift.extract. It exits when
+and runs it in a subprocess: vlu.run_op, slurm/eval.sbatch or vlu.drift.extract. A worker that may
+train takes a ready train item before any other kind: trainings are the critical path, and evals and
+features go to the workers that only evaluate, or wait until no training is ready (otherwise a training
+GPU would evaluate each node it had just trained while the next training waited). It exits when
 nothing is left that it can run.
 
 Several workers may run at once: an item is taken by creating _claims/<item> (mkdir is atomic). A
@@ -315,6 +318,8 @@ def main():
             require_complete(args.run, kinds)
             print("nothing left to do", flush=True)
             return
+        if "train" in kinds:  # trainings first (stable: plan order within each kind); see the module docstring
+            pending = sorted(pending, key=lambda i: i["kind"] != "train")
         item = next((i for i in pending if is_ready(args.run, i) and fits(args.run, i, args.no_fisher) and take(args.run, i)), None)
         if item is None:
             # Three idle checks a minute apart, so a worker between two items (or still starting) does

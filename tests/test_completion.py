@@ -86,6 +86,28 @@ class CompletionTests(unittest.TestCase):
                 self.assertRaises(SystemExit):
             worker["main"]()
 
+    def test_training_worker_takes_ready_trainings_before_evals(self):
+        # Plan order puts a node's eval right after its training; a GPU that may train must still take the
+        # next ready training first (the critical path), and evaluate only when no training is ready. A
+        # worker that only evaluates is unaffected.
+        plan = [{"kind": "train", "node": "LA"}, {"kind": "eval", "node": "LA", "weights": "final", "seed": 0},
+                {"kind": "train", "node": "LA/LB"}, {"kind": "eval", "node": "LA/LB", "weights": "final", "seed": 0}]
+        for kinds, expected in (("train,eval,features", ["train:LA/LB", "eval:LA", "eval:LA/LB"]),
+                                ("eval", ["eval:LA", "eval:LA/LB"])):
+            done, order = {"train:LA"}, []
+            key = lambda i: f"{i['kind']}:{i['node']}"  # noqa: E731
+            def status(run, item):
+                return "done" if key(item) in done else "ready"
+            def run_item(run, item):
+                order.append(key(item))
+                done.add(key(item))
+            with self.subTest(kinds=kinds), patch("sys.argv", ["worker", "--run", "test", "--kinds", kinds]), \
+                    patch.dict(worker, load_plan=lambda run: plan, status=status, is_ready=lambda run, item: True,
+                               take=lambda run, item: True, run_item=run_item, someone_working=lambda *a, **k: False,
+                               is_done=lambda run, item: key(item) in done):
+                worker["main"]()
+            self.assertEqual(order, expected)
+
     def test_worker_leaves_work_to_busy_workers_without_failing(self):
         # Without --wait (Slurm), a worker with nothing ready exits; that is a failure only if nobody is
         # still working on the plan (the rest is then stuck), not while another worker is training. A
