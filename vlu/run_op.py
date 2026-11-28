@@ -21,6 +21,7 @@ from vlu.config import PROJECT_DIR, RECIPE
 from vlu.data import OpBatches, fixed_batch, load_demos
 from vlu.model import build_processor, describe, gr00t_config, load_model, modality_configs, save_weights
 from vlu.nodes import Node, run_seed
+from vlu.tasks import PROBE_TASKS, TASKS
 from vlu.ops import OpContext, plan_op, recipe_for
 from vlu.train import train
 
@@ -96,7 +97,10 @@ def main():
             processor = build_processor(config)
             model = load_model(config, node.parent.weights_file())
             mcfg = modality_configs(config)
-            demos = load_demos(mcfg)
+            # Only what the op uses (its node's tasks: the new or forgotten one and the retained ones) and the
+            # fixed probe set: ~2 GB of RAM per task (vlu/data.py), ten tasks in the stream S8.
+            letters = tuple(t for t in TASKS if t in set(node.seen_tasks()) | set(PROBE_TASKS))
+            demos = load_demos(mcfg, letters=letters)
             probes = {t: fixed_batch(d, recipe.probe_size, processor, mcfg) for t, d in demos.items()}
         if meter.source.name in ("zeus", "nvml", "board"):  # a measured energy: the GPU's idle power, its baseline
             meter.measure_idle()

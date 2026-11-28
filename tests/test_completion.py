@@ -16,6 +16,8 @@ from unittest.mock import patch
 
 # Load the orchestration functions without importing Linux-only fcntl on Windows.
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from vlu.tasks import TASKS  # noqa: E402  (pure Python, no GPU imports)
 tree = ast.parse((ROOT / "vlu" / "worker.py").read_text())
 names = {"item_key", "require_complete", "main", "fits", "_job_alive", "ENDED_STATES"}
 worker = {"argparse": argparse, "os": os, "socket": socket, "subprocess": subprocess}
@@ -230,9 +232,9 @@ runpy.run_path(sys.argv[0], run_name="__main__")
                     self.assertIn(f"task {bad} NOT USABLE", log)
                 elif bad:  # not evaluated by the calibration: warned, not stopped
                     self.assertIn(f"WARNING: task {bad} not usable", result.stdout)
-                for letter in "ABCDE":  # every task is checked, also after a failure
+                for letter in TASKS:  # every task is checked, also after a failure
                     self.assertIn(f"task {letter} OK:" if letter != bad else f"differs for {letter}", log)
-                self.assertEqual(log.count("closed"), 5 - bool(bad))  # every env's render context is closed
+                self.assertEqual(log.count("closed"), len(TASKS) - bool(bad))  # every env's render context is closed
 
     def test_launcher_skips_simulator_checks_for_drift_only(self):
         # Step 2 as written: --drift-only evaluates nothing, so neither rendering nor the tasks are checked.

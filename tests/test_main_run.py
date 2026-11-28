@@ -28,25 +28,36 @@ METHODS = main_run.METHODS
 items = main_run.items("goal_s0")
 plan = merge([], [dict(i) for i in items])
 trains = [i["node"] for i in plan if i["kind"] == "train"]
-tails = {m: [f"LA/LB/LC/UB-{m}", f"LA/LB/LC/UB-{m}/LD", f"LA/LB/LC/UB-{m}/LD/LE", f"LA/LB/LC/UB-{m}/LD/LE/UE-{m}"] for m in METHODS}
-expected = {"LA", "LA/LB", "LA/LB/LC", "LA/LC", "LA/LC/LD", "LA/LB/LC/LD", "LA/LB/LC/LD/LE", *sum(tails.values(), [])}
+# Stream S8: LA LB LC UB LD LE UE LF LG LH UA LI LJ (S1, then five more tasks and the oldest task unlearned).
+assert main_run.STREAM == "S8"
+tail_ops = ["UB-{m}", "LD", "LE", "UE-{m}", "LF", "LG", "LH", "UA-{m}", "LI", "LJ"]
+tails = {m: ["LA/LB/LC/" + "/".join(op.format(m=m) for op in tail_ops[:k]) for k in range(1, len(tail_ops) + 1)]
+         for m in METHODS}
+UA_ORACLE_CHAIN = ["LC", "LC/LD", "LC/LD/LF", "LC/LD/LF/LG"]  # trained from the base model, never saw A, B or E
+oracles = {"LA/LC", "LA/LC/LD", *UA_ORACLE_CHAIN, "LC/LD/LF/LG/LH"}
+expected = {"LA", "LA/LB", "LA/LB/LC", *oracles, "LA/LB/LC/LD", "LA/LB/LC/LD/LE", *sum(tails.values(), [])}
 assert len(trains) == len(set(trains)) and set(trains) == expected, sorted(set(trains) ^ expected)
 assert all(i["save_at"] == [] for i in plan if i["kind"] == "train")
 position = {(i["kind"], i["node"]): k for k, i in enumerate(plan)}
 assert all(position[("train", Node.from_path("goal_s0", n).parent.path)] < position[("train", n)] for n in trains if "/" in n)
-print(f"plan: prefix LA/LB/LC, oracles LA/LC and LA/LC/LD, control LA/LB/LC/LD/LE, tails of {', '.join(METHODS)}; parents first")
+print(f"plan: prefix LA/LB/LC, oracles LA/LC, LA/LC/LD and LC/LD/LF/LG/LH, control LA/LB/LC/LD/LE, "
+      f"S8 tails of {', '.join(METHODS)}; parents first")
 
 # Every node is evaluated (seed 0, final weights, videos) on the tasks it has seen, an oracle on those of the
 # nodes it stands in for; purge nodes are not (their weights are the parent's).
 evals = {i["node"]: i for i in plan if i["kind"] == "eval"}
-assert set(evals) == {n for n in trains if Node.from_path("goal_s0", n).last_op.method != "purge"}, sorted(evals)
+# The links of UA's oracle chain before its end stand in for no stream node: trained, not evaluated.
+assert set(evals) == {n for n in trains if Node.from_path("goal_s0", n).last_op.method != "purge"} - set(UA_ORACLE_CHAIN), \
+    sorted(evals)
 assert all((i["weights"], i["seed"], i["videos"]) == ("final", 0, main_run.VIDEOS) for i in evals.values())
 assert evals["LA/LC"]["tasks"] == ["A", "B", "C"] and evals["LA/LC/LD"]["tasks"] == ["A", "B", "C", "D", "E"]
+assert evals["LC/LD/LF/LG/LH"]["tasks"] == list("ABCDEFGH")  # the tasks of UA's node (A included)
+assert evals[tails[METHODS[-1]][-1]]["tasks"] == list("ABCDEFGHIJ")
 for n, i in evals.items():
-    if n not in ("LA/LC", "LA/LC/LD"):
+    if n not in oracles:
         assert i["tasks"] == sorted(Node.from_path("goal_s0", n).seen_tasks()), (n, i["tasks"])
     assert position[("eval", n)] > position[("train", n)]
-print("plan: evals of every node but purge's, on its seen tasks (oracles: A-C and A-E), after its training")
+print("plan: evals of every node but purge's, on its seen tasks (oracles: A-C, A-E, A-H), after its training")
 
 # Drift features, optional, only of the nodes scripts/main_drift.py measures drifts between (each extraction
 # loads the model on a training GPU); the Fisher of A and B only at LA/LB/LC.
@@ -88,7 +99,7 @@ assert load_plan("goal_s0") == written
 print("main_run: writes the plan of run goal_s0 (seed 0); a rerun leaves it as it is")
 
 # --- The report on a fake run, with known probe losses ----------------------------------------------
-TASKS = "ABCDE"
+TASKS = "ABCDEFGHIJ"
 
 
 def probe_value(path: str, task: str) -> float:
@@ -117,13 +128,15 @@ for i in plan:
 out = Path(tempfile.mkdtemp()) / "report"
 subprocess.run([sys.executable, str(ROOT / "scripts" / "main_report.py"), "--run", "goal_s0", "--out", str(out)], env=ENV, check=True)
 summary = (out / "summary.md").read_text()
-for needed in ["## Plan status", "## Success rates", "## Stream metrics (scripts/metrics.py --stream S1)", "oracle_gap",
+for needed in ["## Plan status", "## Success rates", "## Stream metrics (scripts/metrics.py --stream S8)",
+               "## Stream metrics (scripts/metrics.py --stream S1)", "oracle_gap", "oracle_gap_u3", "Stream S8 (`LA LB LC UB",
                "## Unlearning ops", "## Speed and memory per op"]:
     assert needed in summary, needed
 success = summary.split("## Success rates")[1].split("## Stream metrics")[0]
-rows = {line.split(" | ")[0].lstrip("| "): line for line in success.splitlines() if line.startswith("| LA")}
-assert rows["LA"].count("| - ") == 4 and "0.90 [" in rows["LA"], rows["LA"]  # A only
-assert rows["LA/LC/LD"].count("0.90 [") == 5, rows["LA/LC/LD"]  # the oracle of UE: every task
+rows = {line.split(" | ")[0].lstrip("| "): line for line in success.splitlines() if line.startswith("| L")}
+assert rows["LA"].count("| - ") == 9 and "0.90 [" in rows["LA"], rows["LA"]  # A only, of ten task columns
+assert rows["LA/LC/LD"].count("0.90 [") == 5, rows["LA/LC/LD"]  # the oracle of UE: every task of A-E
+assert rows["LC/LD/LF/LG/LH"].count("0.90 [") == 8, rows["LC/LD/LF/LG/LH"]  # the oracle of UA: A-H
 # UB-ssd: forget B (parent LA/LB/LC, oracle LA/LC), retained A and C (means of the two tasks)
 ub = f"LA/LB/LC/UB-{METHODS[1]}"
 parent, oracle = "LA/LB/LC", "LA/LC"

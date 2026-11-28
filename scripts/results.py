@@ -43,8 +43,9 @@ def main():
             text += f" [{lo:.0%},{hi:.0%}]"
         return text
 
-    header = ["node"] + list(TASKS)
-    lines = [header] + [[p] + [cell(r[t]) if t in r else "-" for t in TASKS] for p, r in rows.items()]
+    tasks = [t for t in TASKS if any(t in r for r in rows.values())]  # only tasks evaluated somewhere (calibration: A, B)
+    header = ["node"] + tasks
+    lines = [header] + [[p] + [cell(r[t]) if t in r else "-" for t in tasks] for p, r in rows.items()]
     width = max(len(line[0]) for line in lines)
     cell_width = max(len(c) for line in lines for c in line[1:])
     for line in lines:

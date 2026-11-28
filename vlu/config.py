@@ -26,7 +26,12 @@ class VLAForgetConfig:
     """VLA-Forget (vlu/vlaforget.py). Values from the paper (Table 5) and the authors' code; PROVISIONAL
     until checked on GR00T."""
 
-    lr: float = 2e-4  # Table 5 and code (the paper's appendix also mentions 5e-5)
+    # The paper's lower value (Table 5 and the code use 2e-4, its appendix also 5e-5). Calibration: 2e-4 lost the
+    # retained task (A 0.00); 5e-5 forgot B (0.00) and kept A at 0.66 (24 Nov) and 0.64 (round 3), the best of
+    # 1e-5 (forgot nothing), 2e-5 (A 0.08) and 2e-4. No rate both kept A and forgot B: on LIBERO-Goal the tasks
+    # share one scene, so its perception stages cannot separate them (METHODS.md). In the main run as the paper's
+    # method at its best calibrated value.
+    lr: float = 5e-5
     lambda_forget: float = 0.7  # paper, OpenVLA setting (1.2 in the authors' small-model code)
     lambda_mismatch: float = 0.8
     lambda_feat: float = 0.7

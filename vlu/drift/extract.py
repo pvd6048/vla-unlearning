@@ -44,7 +44,7 @@ from vlu.drift.weights import DIT_BLOCK_KIND, WeightReader, module_of
 from vlu.model import build_processor, gr00t_config, load_model, modality_configs
 from vlu.nodes import Node
 from vlu.ops import OpContext, accumulate_grads, top_fraction_threshold
-from vlu.tasks import TASKS, instruction
+from vlu.tasks import PROBE_TASKS, instruction
 
 PROBE_PER_TASK = 64
 CHUNK = 16  # probe samples per forward pass
@@ -94,7 +94,7 @@ def extract_features(model, processor, mcfg) -> dict:
     recorder = Recorder(model)
     image_token = model.backbone.model.config.image_token_index
     horizon = len(mcfg["action"].delta_indices)
-    letters = list(TASKS)
+    letters = list(PROBE_TASKS)  # fixed (vlu/tasks.py): features stay comparable across checkpoints and runs
     tasks, features, velocity, sse, n_valid = [], defaultdict(list), [], [], []
     attn_ratio, velocity_swapped = defaultdict(list), []
     for t_index, letter in enumerate(letters):

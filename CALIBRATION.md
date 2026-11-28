@@ -41,16 +41,46 @@ If the disk with space is not where you want the code, you can instead put the l
 `echo 'export VLU_STORE=/big/disk/vla-unlearning' > slurm/env.local.sh` before the setup step. The
 `.tar.gz` is then written to that directory.
 
-## Round 4 (on the machine that ran rounds 1 to 3)
+## Main run (next, before round 4)
+
+The main run trains the policy on all ten LIBERO-Goal tasks one after another, unlearns three of them
+along the way with each of five methods, evaluates every model in the simulator on every task it has seen,
+and at the end compares the trained models (drift metrics; as in the calibration, if that comparison fails
+it says so with a WARNING but the run still counts as complete). Please run it before round 4 below, not at
+the same time: both use all GPUs. In the `vla-unlearning` folder:
+
+```bash
+git pull
+git log -1 --format='%h %ad' --date=short               # must be dated 2026-11-29 or later
+tmux new -s main
+df -h .                                                   # needs about 420 GB free
+bash scripts/run_local.sh --main                          # expect about 4.5 days
+```
+
+- **Is it the new code?** Once it runs, it prints
+  `main run plan .../goal_s0/plan.json: stream S8, 132 items; methods purge, ssd, salun, npo_rt, vlaforget`.
+  If the line differs, please stop and send it to us. Before training it checks in the simulator that all ten
+  tasks exist (`task A OK` ... `task J OK` in `environment.txt`).
+- **Please keep other programs off the GPUs** for the whole run: it trains on every GPU with 44 GB free, and
+  with only one such GPU it takes about twice as long (round 3: another program used 18 GB of GPU 0).
+- **What to send back:** when it finishes, it prints `main_<hostname>.tar.gz` (logs, tables and short
+  videos, about 100 MB, no model weights).
+- **If something goes wrong:** everything in "If something goes wrong" below applies with `--main`
+  added, e.g. `bash scripts/run_local.sh --main --pack`. Progress:
+  `source slurm/env.sh && $MAIN_PY scripts/submit.py --run goal_s0 --workers none`.
+- **Adding methods later:** we will ask you to `git pull` and run `bash scripts/run_local.sh --main`
+  again. It adds the new methods and keeps everything already done.
+
+## Round 4 (after the main run)
 
 Thank you for round 3. This round keeps everything trained so far (tasks A and B and all of round 3's
 variants) and trains 14 new unlearning variants of four methods (GU on NPO-RT, Sharp MinMax, task arithmetic,
 RMU). In the `vla-unlearning` folder:
 
 ```bash
-mv calibration_test.tar.gz calibration_test_round3.tar.gz   # keep the last file; round 4 writes this name again
+mv calibration_test.tar.gz calibration_test_round3.tar.gz   # keep round 3's file; round 4 writes this name again
 git pull
-git log -1 --format='%h %ad' --date=short               # must be dated 2026-11-28 or later (see below)
+git log -1 --format='%h %ad' --date=short               # must be dated 2026-11-29 or later (see below)
 tmux new -s cal4
 df -h .                                                   # needs about 150 GB free
 bash scripts/run_local.sh                                 # about 5-8 hours
@@ -126,27 +156,3 @@ each model's folder, are no longer used; you can delete them (about 1.5 GB) with
 ```bash
 source slurm/env.sh && find "$VLU_RUNS_DIR/cal" -path '*/drift/features.pt' -delete
 ```
-
-## Main run (only when we ask for it, after the calibration)
-
-The main run trains the policy on five LIBERO tasks one after another, unlearns two of them with
-three methods, evaluates every model in the simulator, and at the end compares the trained models
-(drift metrics; as in the calibration, if that comparison fails it says so with a WARNING but the run
-still counts as complete). It uses the GPUs like the calibration
-does, so start it only after the calibration has finished. In the same `vla-unlearning` folder:
-
-```bash
-git pull
-tmux new -s main
-bash scripts/run_local.sh --main                 # expect about a day and a half
-```
-
-- **Disk:** about 160 GB free on top of what the calibration uses (`df -h .`). When we later add the
-  remaining methods, it grows to about 300 GB.
-- **What to send back:** when it finishes, it prints `main_<hostname>.tar.gz` (logs, tables and short
-  videos, a few tens of MB, no model weights).
-- **If something goes wrong:** everything in "If something goes wrong" above applies with `--main`
-  added, e.g. `bash scripts/run_local.sh --main --pack`. Progress:
-  `source slurm/env.sh && $MAIN_PY scripts/submit.py --run goal_s0 --workers none`.
-- **Adding methods later:** we will ask you to `git pull` and run `bash scripts/run_local.sh --main`
-  again. It adds the new methods and keeps everything already done.

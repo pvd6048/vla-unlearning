@@ -362,6 +362,7 @@ The same infrastructure, packaged as **L/U op streams over LIBERO**.
 | S5 | `L_A L_B U_B L_C L_B` | Legitimate relearning |
 | S6 | `L_A L_B U_B L_B'` with B' similar to B | Boundary relapse |
 | S7 | Random streams of length 15–20 on LIBERO-10 | Scale |
+| S8 | `L_A L_B L_C U_B L_D L_E U_E L_F L_G L_H U_A L_I L_J` | The main run (29 Nov): S1 extended to all ten LIBERO-Goal tasks; S1's probes on its first seven ops, then the oldest task unlearned after eight learned ones (task age, as S2) and three requests in one stream (accumulated unlearning, as S4); F–J ordered by increasing similarity to the unlearned B and E (`vlu/tasks.py`), so their relapse windows separate place from object similarity |
 
 **Metrics:** the full set defined in "Evaluation metrics" (after weeks 2–3), all computed from the success matrix. Several drift metrics from §4 are logged as part of the benchmark too.
 

@@ -312,7 +312,7 @@ and they could behave differently. This is an assumption to state in the paper.
 | Candidate layers | vision blocks, projector, reasoning blocks and action head of the authors' small model | linear layers of the last 4 SigLIP2 blocks, of `mlp1`, and of the trainable LLM layers and the DiT | Adapted (the paper does not say how many vision blocks are "late") |
 | top-k | 2 / 2 / 3 (`main.py:602-604`) | 2 / 2 / 3 | Same |
 | λ_f, λ_m, λ_feat, β_kl, α | code: 1.2, 0.8, 0.7, 0.5, 1 (`main.py:609-613`); paper (OpenVLA): λ_f = 0.7 | 0.7, 0.8, 0.7, 0.5, 1 | Same as the paper (the code's 1.2 is for its small model) |
-| lr, optimizer | 2e-4, Adam, no schedule (`main.py:608, 631`); appendix also mentions 5e-5 | 2e-4 for now (PROVISIONAL); in the calibration both paper values forgot B but hurt A (5e-5: SR A 0.66, 2e-4: 0.00), so round 3 tries 1e-5, 2e-5, 5e-5. Adam, no schedule, clipping at 1.0 (paper) | Same |
+| lr, optimizer | 2e-4, Adam, no schedule (`main.py:608, 631`); appendix also mentions 5e-5 | 5e-5, the paper's lower value: the best trade-off of the calibration (below), used in the main run. Adam, no schedule, clipping at 1.0 (paper) | Same |
 | LoRA | r 16, α 16, dropout 0.05, `init_lora_weights="gaussian"` (`OpenVLA.py:419-425`) | r 16, α 16, Gaussian init (A ~ N(0, 1/r²), B = 0), no dropout | Same, except dropout (below) |
 | Train/eval mode | `model.train()` | eval mode for both models (no dropout) | **Choice** (below) |
 | Stage lengths | 60 / 60 / 90 steps | the op's step budget split 60 : 60 : 90 | Choice (same proportions, our budget) |
@@ -324,6 +324,27 @@ squared difference of their means up to a constant factor. The predicted velocit
 determines the flow model's update at that point. So the squared velocity difference is the natural
 analogue, but it is not a KL between action distributions. It measures one point of the flow (one t
 and one ε per sample), not the whole generated distribution.
+
+**Why it does not reach a trade-off on LIBERO-Goal (calibration rounds 2-3).** No rate both kept A and forgot
+B: 1e-5 forgot nothing (B 1.00), 2e-5 lost A (0.08), 5e-5 kept A at 0.64-0.66 with B 0.00, 2e-4 lost A (0.00).
+The logs (`vlaforget.json`, `train_log.jsonl`) point to the benchmark rather than to the port:
+- **The tasks share one scene.** LIBERO-Goal's ten tasks have the same objects and layout and differ in the
+  instruction. The boundary set's forget frames and their nearest retain frames have a vision-feature cosine of
+  0.999 (256 forget frames matched 35 distinct retain frames), and the vision layers' selection scores are
+  0.001-0.004: forget and retain gradients there are nearly parallel. The perception stages (vision tower and
+  projector, frozen for every other method) must still edit their top-k layers, and the damage to A appears
+  there, in step with B (at 2e-5, A's probe loss 0.0075 -> 0.126 during these two stages).
+- **The stage that could separate B barely acts.** The reasoning stage selects DiT attention layers whose forget
+  gradient is ~20x their retain gradient (B-specific), but its LoRA edits moved A's probe loss by < 1e-4 and B's
+  little (2.65 -> 3.00 at 2e-4).
+- **Fixed stage budgets explain the non-monotonic rates.** Each stage's adapters freeze at its end. At 2e-5 B's
+  forget ascent ran away in the projector stage's last 70 steps (A's probe 0.05 -> 0.127) and the stage ended
+  before the retain term could repair it; at 2e-4 it ran away early in the vision stage and was partly repaired
+  within it (A's probe 0.114 -> 0.047).
+The merge is exact (probe changes 0.07-0.5%, tolerance 1%), the selection is consistent across rates, and every
+stage's losses move as its objective says. "Perception-level unlearning cannot separate tasks that share their
+scene" is a result about the setting. A reasoning-stage-only ablation (`vlaforget.stage_ratio=0:0:1`) is our
+variant, not the paper's, and not run yet.
 
 **No dropout.** GR00T's DiT has dropout 0.2. In training mode the adapted model and the frozen copy
 draw different dropout masks. The KL and feature terms would then be non-zero even for identical

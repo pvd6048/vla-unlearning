@@ -10,7 +10,7 @@ from torch import nn
 
 import vlu.data
 import vlu.drift.extract as ex
-from vlu.tasks import TASKS, instruction
+from vlu.tasks import PROBE_TASKS, instruction
 
 D, DD, IMG = 32, 24, 99
 
@@ -103,7 +103,7 @@ vlu.data.make_sample = make_sample  # used by OpBatches inside accumulate_grads 
 torch.manual_seed(0); model = Fake().cuda().eval()
 a = ex.extract_features(model, processor, mcfg)
 b = ex.extract_features(model, processor, mcfg)
-N = len(TASKS) * ex.PROBE_PER_TASK
+N = len(PROBE_TASKS) * ex.PROBE_PER_TASK  # the fixed probe set, not every task of vlu/tasks.py
 assert len(a["tasks"]) == N and a["velocity"].shape == (N, 16, 7) and a["velocity_swapped"].shape == (N, 16, 7)
 assert sorted(a["features"]) == ["dit.block00.x-text", "dit.block01.self", "dit.block02.x-image", "dit.block03.self",
                                  "vl.image", "vl.text", "vlm.layer01.image", "vlm.layer01.text", "vlm.layer02.image", "vlm.layer02.text"], sorted(a["features"])

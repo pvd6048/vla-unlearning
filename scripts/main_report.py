@@ -18,8 +18,9 @@ from calibration_drift import fmt, table  # noqa: E402
 from calibration_report import (copy_run_files, cost, drift_section, efficiency_tables, method_info, perf,  # noqa: E402
                                 plan_section, probes, sr, stream_metrics_section, train_log)
 from main_drift import input_changes  # noqa: E402
+from main_run import STREAM  # noqa: E402
 from vlu.nodes import Node, oracle_path  # noqa: E402
-from vlu.tasks import TASKS  # noqa: E402
+from vlu.tasks import STREAMS, TASKS  # noqa: E402
 from vlu.worker import load_plan  # noqa: E402
 
 def final_probe(node: Node) -> dict:
@@ -41,7 +42,8 @@ def main():
     args = parser.parse_args()
     run, out = args.run, Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    md = [f"# Main run `{run}`", "", "Stream S1 (`LA LB LC UB LD LE UE`, PLAN.md week 1) per unlearning method, its retrain "
+    md = [f"# Main run `{run}`", "", f"Stream {STREAM} (`{' '.join(STREAMS[STREAM])}`; its first seven ops are S1, PLAN.md "
+          "week 1) per unlearning method, its retrain "
           "oracles, and PLAN.md section 5.1's control branch C (`LA/LB/LC/LD/LE`, B still replayed); see "
           "scripts/main_run.py. Files: `environment.txt`, `tests.txt`, `run_local.log`, `nodes/` (per node: "
           "op.json, train_log.jsonl, eval results, videos), `failed/` (logs of failed items).", ""]
@@ -59,7 +61,9 @@ def main():
            *table(["node", *TASKS], rows), ""]
 
     # --- Stream metrics (PLAN.md) --------------------------------------------------------------
-    md += stream_metrics_section(run, "S1", methods)
+    md += stream_metrics_section(run, STREAM, methods)
+    if STREAM != "S1":  # S1 is the stream's first part: its metrics on the same nodes, comparable with week 1
+        md += stream_metrics_section(run, "S1", methods)
 
     # --- Unlearning ops ------------------------------------------------------------------------
     rows = []

@@ -217,11 +217,11 @@ items_ = [trained("LA", {**current, "save_every": 1000, "ssd_alpha": 99.0}),  # 
           trained("LA/LB/UB-ssd@ssd_alpha=10", {**old_ssd, "ssd_alpha": 10.0}),
           trained("LA/LB/UB-salun", {**current, "unlearn_lr": 1e-5}),  # its rate is the method's (unlearn_lrs)
           trained("LA/LB/UB-ga@unlearn_lr=3e-7", {**current, "unlearn_lr": 3e-7}),  # the op's own rate: unchanged
-          trained("LA/LB/UB-vlaforget", {**current, "vlaforget": {**current["vlaforget"], "lr": 5e-5}})]
+          trained("LA/LB/UB-vlaforget", {**current, "vlaforget": {**current["vlaforget"], "lr": 2e-4}})]  # the old default
 warnings = submit.warn_recipe_changes("two", items_)
 assert len(warnings) == 3 and "UB-ssd@ssd_alpha=10" in warnings[0] and "ssd_reference: '<not recorded>' -> now 'retain'" in warnings[0], warnings
 assert f"UB-salun was trained with another recipe (unlearn_lr: 1e-05 -> now {dict(RECIPE.unlearn_lrs)['salun']!r})" in warnings[1], warnings
-assert "vlaforget.lr: 5e-05 -> now 0.0002" in warnings[2], warnings
+assert f"vlaforget.lr: 0.0002 -> now {RECIPE.vlaforget.lr!r}" in warnings[2], warnings
 print("submit: trained nodes with another recipe in the fields their op uses are reported (bookkeeping and other ops' fields ignored)")
 
 # A worker re-checks an item after claiming it: another worker may have just finished or failed it.
@@ -551,6 +551,6 @@ table = stubs_csv = Path(tempfile.mkdtemp()) / "sr.csv"
 subprocess.run([sys.executable, str(ROOT / "scripts" / "results.py"), "--run", "cal", "--ci", "--csv", str(table)],
                env=ENV, check=True, capture_output=True)
 rows = list(csv.reader(open(table)))
-assert len(rows) > 3 and all(len(r) == len(rows[0]) == 6 for r in rows) and "[" in rows[2][1], rows[:3]
-print("results: --ci CSV has 6 well-formed columns per row")
+assert rows[0] == ["node", "A", "B"] and len(rows) > 3 and all(len(r) == 3 for r in rows) and "[" in rows[2][1], rows[:3]
+print("results: --ci CSV has a well-formed column per evaluated task (A, B) in every row")
 print("ALL CALIBRATION CHECKS PASSED")

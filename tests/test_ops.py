@@ -411,11 +411,13 @@ print("run_op: purge without hard links copies the parent's weights via a tempor
 # recipe's own learning rates (no recipe-wide one); op.json records the method's rate, cost.json the op's cost
 # over all its sessions: a failed one, a killed one (no time: the cost is then a lower bound) and the last.
 probe_of = {id(demos[t]): probes[t] for t in demos}
+loaded = []  # the tasks each run_op asks load_demos for
 real = {name: getattr(vlu.run_op, name) for name in ("RECIPE", "gr00t_config", "build_processor", "load_model",
                                                       "modality_configs", "load_demos", "fixed_batch")}
 patched = {"RECIPE": dataclasses.replace(recipe, unlearn_lr=None), "gr00t_config": lambda: None,
            "build_processor": lambda config: proc, "load_model": lambda config, weights: Fake().cuda(),
-           "modality_configs": lambda config: mcfg, "load_demos": lambda m: demos,
+           "modality_configs": lambda config: mcfg,
+           "load_demos": lambda m, letters: loaded.append(letters) or demos,
            "fixed_batch": lambda d, n, processor, m: probe_of[id(d)]}
 try:
     for name, value in patched.items():
@@ -440,6 +442,8 @@ try:
     for method in ("ssd", "salun"):
         sys.argv = ["run_op", "--run", "args", "--node", f"LA/LB/UB-{method}"]
         vlu.run_op.main()
+        # Only the node's tasks (A, B) and the fixed probe set A-E are loaded, not every task of vlu/tasks.py.
+        assert loaded[-1] == ("A", "B", "C", "D", "E"), loaded[-1]
         node = Node.from_path("args", f"LA/LB/UB-{method}")
         op_json, cost = json.loads((node.dir / "op.json").read_text()), json.loads((node.dir / "cost.json").read_text())
         assert node.done and cost["seconds"] > 0 and cost["gpu"], cost

@@ -1,6 +1,7 @@
 """Training batches: LIBERO-Goal demos grouped by task, and the batch stream of one op.
 
-All demos of the tasks A–E are decoded into RAM once when a job starts (roughly 2 GB per task).
+The demos of the tasks a job uses (vlu/run_op.py: its node's tasks and the probe set A–E) are decoded into
+RAM once when the job starts (roughly 2 GB per task).
 A batch is described by a list of "slots", one per sample. A slot is either a tuple of tasks the
 sample may come from (task chosen uniformly, then a uniform frame of it) or a ReplayBuffer (a
 uniform frame of a fixed replay buffer). For example an L_D op with A and C retained uses

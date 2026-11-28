@@ -10,7 +10,7 @@ How each unlearning method compares with its paper and the authors' code, differ
 ```
 vlu/                 the experiment code (python package)
   config.py          paths + the frozen recipe (steps, lr, batch, eval protocol). Change defaults here.
-  tasks.py           A–E -> LIBERO-Goal tasks, and the op streams (S1, ...)
+  tasks.py           A–J -> LIBERO-Goal tasks, the probe set A–E, and the op streams (S1, S8, ...)
   nodes.py           op syntax, the run tree on disk, oracle construction
   model.py           load GR00T / build its processor (mirrors NVIDIA's fine-tune), save/load weights
   data.py            demos per task in RAM, batch composition, deterministic per-step batches
@@ -258,19 +258,28 @@ python scripts/results.py --run goal_s0 --weights final --seed 0
 ```
 
 Pass bar (PLAN.md): ≥ 80% SR on A after 10k steps. The `--eval-seeds 0,1` pair gives the eval noise.
-`train_log.jsonl` also has a fixed-noise flow-matching "probe" loss for every task A–E every 500 steps.
+`train_log.jsonl` also has a fixed-noise flow-matching "probe" loss every 500 steps for the probe set A–E and
+every task the node has seen.
 
-## Week 1: stream S1
+## The main run: stream S8 (S1 extended to all ten tasks)
+
+`scripts/run_local.sh --main` (CALIBRATION.md) plans it with `scripts/main_run.py`; by hand, on the cluster:
 
 ```bash
-python scripts/submit.py --run goal_s0 --stream S1 --methods purge,npo,npo_rt,npo_rt_gu,ssd,salun,sharp_minmax,vlaforget,task_arithmetic,rmu --dry-run   # look first
-python scripts/submit.py --run goal_s0 --stream S1 --methods purge,npo,npo_rt,npo_rt_gu,ssd,salun,sharp_minmax,vlaforget,task_arithmetic,rmu
+python scripts/submit.py --run goal_s0 --stream S8 --methods purge,ssd,salun,npo_rt,vlaforget --dry-run   # look first
+python scripts/submit.py --run goal_s0 --stream S8 --methods purge,ssd,salun,npo_rt,vlaforget
 python scripts/results.py --run goal_s0
-python scripts/metrics.py --stream S1 --methods purge,npo,npo_rt,npo_rt_gu,ssd,salun,sharp_minmax,vlaforget,task_arithmetic,rmu --runs goal_s0
+python scripts/metrics.py --stream S8 --methods purge,ssd,salun,npo_rt,vlaforget --runs goal_s0
+python scripts/metrics.py --stream S1 --methods purge,ssd,salun,npo_rt,vlaforget --runs goal_s0   # S8's first seven ops
 ```
 
-This plans the shared prefix once, every method's tail, the oracles (`LA/LC`, `LA/LC/LD`), and an
-eval after every op on every task seen so far. A method without a calibrated learning rate (see "Open
+S8 is `LA LB LC UB LD LE UE LF LG LH UA LI LJ`: S1 (`LA LB LC UB LD LE UE`, week 1), five more tasks, and a
+third request that unlearns the oldest task A after eight learned ones, with two learning ops after it.
+This plans the shared prefix once, every method's tail, the oracles (`LA/LC`, `LA/LC/LD`, and
+`LC/LD/LF/LG/LH`, trained from the base model because A is unlearned), and an eval after every op on every
+task seen so far. The methods are those with calibrated settings (purge, SSD, SalUn, NPO-RT), and VLA-Forget at its
+best calibrated trade-off. Tasks F–J are ordered by similarity to the unlearned B and E (vlu/tasks.py): wine bottle
+on the rack, turn on the stove, push the plate to the stove, cream cheese in the bowl, bowl on the plate. A method without a calibrated learning rate (see "Open
 decisions") is refused when planning. `results.py` prints the raw success rates.
 `metrics.py` turns them into the PLAN's metrics per method, averaged over runs (`--runs goal_s0,goal_s1`).
 NaN means an eval it needs is missing, or the metric is undefined for the stream (e.g. relapse when

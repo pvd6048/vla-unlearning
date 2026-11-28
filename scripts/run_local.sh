@@ -1,7 +1,7 @@
 #!/bin/bash
 # Runs on a machine without Slurm (see CALIBRATION.md). After scripts/setup_cluster.sh:
 #   bash scripts/run_local.sh           the calibration (run cal, scripts/calibrate.py)
-#   bash scripts/run_local.sh --main    the main run (run goal_s0, scripts/main_run.py: stream S1)
+#   bash scripts/run_local.sh --main    the main run (run goal_s0, scripts/main_run.py: stream S8, ten tasks)
 #   ... --pack                          only pack what exists now (e.g. while a stuck run is still going;
 #                                       calibration drift metrics are included only if computed before)
 #   ... --drift-only                    only the drift metrics of the models trained so far: extract their
@@ -75,7 +75,7 @@ gpu_render_ok() {
         render_test gpu "$index" >> "$OUT/environment.txt" 2>&1 || return 1
     done
 }
-# Every task A-E exists in LIBERO-Goal with its training instruction and enough initial states
+# Every task A-J exists in LIBERO-Goal with its training instruction and enough initial states
 # (scripts/check_tasks.py): found now, not at the first eval of a task, hours into the run. The tasks the
 # run evaluates (REQUIRED_TASKS; the calibration: A and B) must be usable; for the others it is a warning
 # (an early one for the main run). Returns 1 = stop.
