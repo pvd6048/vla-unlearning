@@ -1,7 +1,7 @@
 """Prepare and describe the LIBERO-Goal dataset (run once, from scripts/setup_cluster.sh; CPU only).
 
 1. Writes meta/stats.json if missing (GR00T's own generate_stats, as its DatasetFactory does).
-2. Checks that all ten LIBERO-Goal tasks are present and that A–E map onto them.
+2. Checks that all ten LIBERO-Goal tasks are present and that A–J map onto them.
 3. Writes $VLU_DATA_DIR/goal_report.json (per-task demo counts and lengths, state/action
    dimensions, action statistics) and the first camera frames of task A as PNGs, to compare by
    eye with simulator frames (image orientation is a classic silent bug).

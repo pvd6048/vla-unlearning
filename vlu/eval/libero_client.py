@@ -62,7 +62,35 @@ def to_policy_obs(obs: dict) -> dict:
     return out
 
 
-_worker = {}  # per-process cache: policy client and one env per task
+_worker = {}  # per-process cache: the policy client and the env of the current task
+RENDER_RETRIES = 4  # attempts to create an env whose render context failed (see env_for)
+
+
+def env_for(letter: str):
+    """This process's env for `letter` (and the task's initial states). One env, so one MuJoCo / EGL offscreen
+    render context, per process at a time: switching tasks closes the previous env first (episodes run task by
+    task, so a process switches about once per task). Caching one per task, as before, kept up to (tasks x
+    processes) contexts open on one GPU; in the main run of 4 Dec an eval of five tasks with 20 processes failed
+    creating one ("Offscreen framebuffer is not complete", MuJoCo FatalError). That error is retried a few
+    times, after a pause; any other error is raised at once."""
+    current = _worker.get("env")
+    if current is not None and current[0] == letter:
+        return current[1], current[2]
+    if current is not None:
+        del _worker["env"]
+        current[1]._env.close()  # its render context (as scripts/check_tasks.py)
+    for attempt in range(1, RENDER_RETRIES + 1):
+        try:
+            env, init_states = make_env(letter)
+            break
+        except Exception as error:  # mujoco.FatalError; its module only exists in the simulator environment
+            if "framebuffer" not in str(error).lower() or attempt == RENDER_RETRIES:
+                raise
+            print(f"render context for task {letter} failed ({error}); retrying ({attempt}/{RENDER_RETRIES - 1})",
+                  flush=True)
+            time.sleep(10 * attempt)
+    _worker["env"] = (letter, env, init_states)
+    return env, init_states
 
 
 def run_episode(job: tuple[str, int, int, bool, str | None]) -> dict:
@@ -71,9 +99,8 @@ def run_episode(job: tuple[str, int, int, bool, str | None]) -> dict:
 
     if "client" not in _worker:
         _worker["client"] = PolicyClient(host="127.0.0.1", port=port)
-    if letter not in _worker:
-        _worker[letter] = make_env(letter)
-    client, (env, init_states) = _worker["client"], _worker[letter]
+    client = _worker["client"]
+    env, init_states = env_for(letter)
 
     env.reset()
     env._env.set_init_state(init_states[init_index])

@@ -28,12 +28,15 @@ scripts/metrics.py turns the evals into PLAN.md's metrics (--stream S8, and --st
 METHODS holds only the methods whose hyperparameters are set (the planner refuses an unlearning op whose
 method has no learning rate in vlu/config.py). The others are added after calibration round 4; rerunning
 run_local.sh --main then adds their tails and keeps everything already done.
-Cost with the five methods below (round-3 speeds on an A6000: 132 min for the first learned task, 264 min
-with replay, ~25 min per unlearning op (VLA-Forget ~40), ~5 min per task evaluated): 47 learning ops and 12
-trained unlearning ops, ~210 GPU-hours of training (~4.5 days on two training GPUs; the longest chain of
-dependent ops is ~43 h) and 340 task evaluations (~28 GPU-hours, on any GPU). Each further method adds its
-tail: 7 learning and 3 unlearning ops, ~32 GPU-hours. Disk: ~6.5 GB per trained node (purge's are hard
-links to its parent's): ~390 GB for the methods below, ~45 GB more per further method.
+Cost, from the main run of 4 Dec on the guide's A6000s (S1, the first seven ops, with four methods: 130 min for
+the first learned task, 193 min per learning op with replay, 15-27 min per unlearning op, VLA-Forget ~40; ~5 min
+per task evaluated; it took ~51 h, about twice the ideal 25 h: the first three ops are one chain, and the
+training GPUs also evaluated, which --prefer-train now avoids). The full S8 plan with the six methods below:
+54 learning ops and 15 trained unlearning ops, ~175 GPU-hours of training. Continuing the run of 4 Dec (all its
+57 items kept): 39 learning and 9 unlearning ops, ~128 GPU-hours, ~64 h on two training GPUs, realistically 3-4
+days, and 322 task evaluations (~27 GPU-hours, on the eval-only GPU). Each further method adds its tail: 7
+learning and 3 unlearning ops, ~23 GPU-hours. Disk: ~6.5 GB per trained node (purge's are hard links to its
+parent's): ~310 GB more for the continuation, ~45 GB per further method.
 """
 
 import argparse
@@ -53,7 +56,11 @@ STREAM = "S8"  # vlu/tasks.py: S1 extended to all ten LIBERO-Goal tasks
 # A 0.64, B 0.00) as the published VLA method. npo_rt_gu, sharp_minmax, task_arithmetic and rmu join after
 # calibration round 4 sets their settings; npo (no trade-off either, and NPO-RT is its retain-term version),
 # ga and graddiff are left out.
-METHODS = ["purge", "ssd", "salun", "npo_rt", "vlaforget"]
+# SSD at a fixed alpha (5) did not transfer across requests in the main run of 4 Dec (S1): at U_B (retain A, C)
+# it dampened 19% of the trainable weights and every task fell to 0.00; at U_E (retain A, C, D) 0.2% and E stayed
+# at 1.00. ASSD (the authors' tuning-free version) sets alpha per request from the forget share, so it dampens a
+# similar ~3-4% at every request; it runs next to SSD (whose results are kept as they are).
+METHODS = ["purge", "ssd", "ssd@ssd_adaptive=1", "salun", "npo_rt", "vlaforget"]
 CONTROL = ["LA/LB/LC/LD", "LA/LB/LC/LD/LE"]  # PLAN.md section 5.1, branch C (both evaluated, as the tails)
 FISHER = "LA/LB/LC:A,B"  # at theta0 of every U_B: the curvature of B and of a retained task (main_drift.py)
 VIDEOS = 2  # per task per eval, to see how the models fail (PLAN.md section 5.3, question 4)

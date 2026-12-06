@@ -165,10 +165,10 @@ PIDS=()
 rm -f "$OUT"/worker_gpu*.log  # only this launch's worker logs are packed
 # Training sets the run's length: say so when fewer GPUs can train than the machine has big ones (round 3: another
 # program held 18 GB of an A6000, which then only evaluated, and the run took about twice as long).
-TRAINERS=0 BIG=0
+TRAINERS=0 BIG=0 EVAL_ONLY=0
 for line in "${GPUS[@]}"; do
     IFS=', ' read -r index free used <<< "$line"
-    case "$(worker_kinds "$free")" in train*) TRAINERS=$((TRAINERS + 1)) ;; esac
+    case "$(worker_kinds "$free")" in train*) TRAINERS=$((TRAINERS + 1)) ;; eval) EVAL_ONLY=$((EVAL_ONLY + 1)) ;; esac
     total=$((free + used))
     [ "$total" -ge "$TRAIN_FREE_MIB" ] && BIG=$((BIG + 1))
 done
@@ -181,6 +181,8 @@ for line in "${GPUS[@]}"; do
     IFS=', ' read -r index free used <<< "$line"
     kinds=$(worker_kinds "$free")
     if [ -z "$kinds" ]; then echo "GPU $index (${free} MiB free): not used"; continue; fi
+    # With a GPU that only evaluates, the training GPUs take ready trainings first (vlu/worker.py --prefer-train)
+    case "$kinds" in train*) [ "$EVAL_ONLY" -gt 0 ] && kinds="$kinds --prefer-train" ;; esac
     [ "$used" -gt 1000 ] && echo "WARNING: GPU $index already has ${used} MiB in use by another program; a job started there later can still run out of memory"
     echo "GPU $index (${free} MiB free): $kinds, $VLU_EVAL_WORKERS simulator processes per eval"
     # shellcheck disable=SC2086  # kinds: the item kinds, then the worker's options

@@ -61,8 +61,9 @@ def wanted(methods: list[str] | None = None) -> list[tuple[str, str, str]]:
     """[(name, X, Y)] for the methods (default: scripts/main_run.py's METHODS)."""
     out = [("tauB", "LA", "LA/LB"), ("tauD", THETA0, f"{THETA0}/LD"), ("F_B", C, F), ("O:theta0", ORACLE, THETA0)]
     for m in unlearned(main_run.METHODS if methods is None else methods):
-        out += [(f"U:{m}", THETA0, f"{THETA0}/UB-{m}"), (f"UF:{m}", C, f"{THETA0}/UB-{m}/LD/LE"),
-                (f"O:{m}", ORACLE, f"{THETA0}/UB-{m}")]
+        n = m.replace("=", "~")  # a method spec's overrides (e.g. ssd@ssd_adaptive=1): drift names cannot hold "="
+        out += [(f"U:{n}", THETA0, f"{THETA0}/UB-{m}"), (f"UF:{n}", C, f"{THETA0}/UB-{m}/LD/LE"),
+                (f"O:{n}", ORACLE, f"{THETA0}/UB-{m}")]
     return out
 
 
@@ -90,7 +91,7 @@ def input_changes(run: str) -> tuple[list[str], list[str]]:
 
 
 def label(d: str) -> str:
-    return d if ":" in d else f"*{d}*"
+    return d.replace("~", "=") if ":" in d else f"*{d}*"
 
 
 def oracle_of(d: str) -> str | None:

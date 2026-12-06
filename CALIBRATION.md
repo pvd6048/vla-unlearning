@@ -41,28 +41,34 @@ If the disk with space is not where you want the code, you can instead put the l
 `echo 'export VLU_STORE=/big/disk/vla-unlearning' > slurm/env.local.sh` before the setup step. The
 `.tar.gz` is then written to that directory.
 
-## Main run (next, before round 4)
+## Main run: continue it to all ten tasks (next, before round 4)
 
-The main run trains the policy on all ten LIBERO-Goal tasks one after another, unlearns three of them
-along the way with each of five methods, evaluates every model in the simulator on every task it has seen,
-and at the end compares the trained models (drift metrics; as in the calibration, if that comparison fails
-it says so with a WARNING but the run still counts as complete). Please run it before round 4 below, not at
+Thank you for the main run of 4 December. It ran the first part of the plan (five tasks, four methods).
+This continues the same run to all ten LIBERO-Goal tasks: it keeps every model already trained and evaluated,
+adds tasks F to J, a third unlearning request and two more methods (VLA-Forget and ASSD), evaluates every new
+model in the simulator on every task it has seen, and at the end compares the trained models (drift metrics;
+if that comparison fails it says so with a WARNING but the run still counts as complete). It also redoes the
+one evaluation that failed last time (a simulator rendering error). Please run it before round 4 below, not at
 the same time: both use all GPUs. In the `vla-unlearning` folder:
 
 ```bash
+mv main_test.tar.gz main_test_s1.tar.gz                   # keep the last file; this run writes its name again
 git pull
-git log -1 --format='%h %ad' --date=short               # must be dated 2026-11-29 or later
+git log -1 --format='%h %ad' --date=short               # must be dated 2026-12-06 or later
 tmux new -s main
-df -h .                                                   # needs about 420 GB free
-bash scripts/run_local.sh --main                          # expect about 4.5 days
+df -h .                                                   # needs about 350 GB free
+bash scripts/run_local.sh --main                          # expect about 3-4 days
 ```
 
 - **Is it the new code?** Once it runs, it prints
-  `main run plan .../goal_s0/plan.json: stream S8, 132 items; methods purge, ssd, salun, npo_rt, vlaforget`.
+  `main run plan .../goal_s0/plan.json: stream S8, 154 items; methods purge, ssd, ssd@ssd_adaptive=1, salun, npo_rt, vlaforget`.
   If the line differs, please stop and send it to us. Before training it checks in the simulator that all ten
-  tasks exist (`task A OK` ... `task J OK` in `environment.txt`).
-- **Please keep other programs off the GPUs** for the whole run: it trains on every GPU with 44 GB free, and
-  with only one such GPU it takes about twice as long (round 3: another program used 18 GB of GPU 0).
+  tasks exist (`task A OK` ... `task J OK` in `environment.txt`). The models of 4 December are kept: it must not
+  print `was trained with another recipe`.
+- **Please keep other programs off the GPUs** for the whole run: it trains on every GPU with 44 GB free. If
+  fewer can train it prints a WARNING with the slowdown (with one training GPU, about twice as long).
+- **Memory (RAM):** each training job holds the demonstrations of up to ten tasks (about 20 GB), and the
+  evaluations run 20 simulator processes per GPU: plan for about 100 GB of RAM in use (the machine has 251 GB).
 - **What to send back:** when it finishes, it prints `main_<hostname>.tar.gz` (logs, tables and short
   videos, about 100 MB, no model weights).
 - **If something goes wrong:** everything in "If something goes wrong" below applies with `--main`

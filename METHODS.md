@@ -267,6 +267,15 @@ authors' ASSD code also takes the reference importance from the retain loader.
 `ssd_reference=all` (the literal version) stays in the code, but calibration round 3 no longer runs it:
 at the calibration's share s = 0.43 it can select nothing at α = 5 (above), so its outcome is known.
 
+**In the main run (4 Dec, S1), the fixed α did not transfer across requests.** At U_B (forget B; retain A and
+C; forget share 0.30) α = 5 dampened 19% of the trainable weights and every task fell to 0.00 (the retained
+tasks' probe loss 0.007 -> 0.99; one learning op with replay then restored A and C). At U_E (forget E; retain
+A, C and D; share 0.19) it dampened 0.17% and E stayed at 1.00. In the calibration (retain A only) it dampened
+11% and kept A. How many weights pass I_forget > α · I_retain depends on the retained tasks and on the forget
+share, so one α cannot fit every request of a stream. ASSD sets α per request (the p-th percentile of the
+ratios, p = 100 − ln(1 + 100 · share)), so it dampens about the same 3-4% of the weights at every request
+(3.8% in the calibration); the main run runs it (`ssd@ssd_adaptive=1`) next to SSD, whose results stay.
+
 **The first calibration's SSD runs** computed the literal D differently from the official code. Each
 batch mixed the kept tasks (drawn uniformly, s = 1/2), so the forget term entered I_full with a weight
 between s² and s: s² where the squared mean gradient dominates, s where the per-sample variance does.

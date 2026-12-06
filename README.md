@@ -266,19 +266,19 @@ every task the node has seen.
 `scripts/run_local.sh --main` (CALIBRATION.md) plans it with `scripts/main_run.py`; by hand, on the cluster:
 
 ```bash
-python scripts/submit.py --run goal_s0 --stream S8 --methods purge,ssd,salun,npo_rt,vlaforget --dry-run   # look first
-python scripts/submit.py --run goal_s0 --stream S8 --methods purge,ssd,salun,npo_rt,vlaforget
+python scripts/submit.py --run goal_s0 --stream S8 --methods purge,ssd,ssd@ssd_adaptive=1,salun,npo_rt,vlaforget --dry-run   # look first
+python scripts/submit.py --run goal_s0 --stream S8 --methods purge,ssd,ssd@ssd_adaptive=1,salun,npo_rt,vlaforget
 python scripts/results.py --run goal_s0
-python scripts/metrics.py --stream S8 --methods purge,ssd,salun,npo_rt,vlaforget --runs goal_s0
-python scripts/metrics.py --stream S1 --methods purge,ssd,salun,npo_rt,vlaforget --runs goal_s0   # S8's first seven ops
+python scripts/metrics.py --stream S8 --methods purge,ssd,ssd@ssd_adaptive=1,salun,npo_rt,vlaforget --runs goal_s0
+python scripts/metrics.py --stream S1 --methods purge,ssd,ssd@ssd_adaptive=1,salun,npo_rt,vlaforget --runs goal_s0   # S8's first seven ops
 ```
 
 S8 is `LA LB LC UB LD LE UE LF LG LH UA LI LJ`: S1 (`LA LB LC UB LD LE UE`, week 1), five more tasks, and a
 third request that unlearns the oldest task A after eight learned ones, with two learning ops after it.
 This plans the shared prefix once, every method's tail, the oracles (`LA/LC`, `LA/LC/LD`, and
 `LC/LD/LF/LG/LH`, trained from the base model because A is unlearned), and an eval after every op on every
-task seen so far. The methods are those with calibrated settings (purge, SSD, SalUn, NPO-RT), and VLA-Forget at its
-best calibrated trade-off. Tasks F–J are ordered by similarity to the unlearned B and E (vlu/tasks.py): wine bottle
+task seen so far. The methods are those with calibrated settings (purge, SSD, SalUn, NPO-RT), ASSD (SSD's fixed
+alpha did not transfer across the main run's requests), and VLA-Forget at its best calibrated trade-off. Tasks F–J are ordered by similarity to the unlearned B and E (vlu/tasks.py): wine bottle
 on the rack, turn on the stove, push the plate to the stove, cream cheese in the bowl, bowl on the plate. A method without a calibrated learning rate (see "Open
 decisions") is refused when planning. `results.py` prints the raw success rates.
 `metrics.py` turns them into the PLAN's metrics per method, averaged over runs (`--runs goal_s0,goal_s1`).
@@ -342,10 +342,10 @@ How the methods map onto GR00T's flow-matching loss (PROVISIONAL values in `vlu/
 
 - A–E task mapping (`vlu/tasks.py`): currently LIBERO-Goal tasks 0–4.
 - Unlearning budget and lr (`vlu/config.py`): 1000 steps for every method. Learning rate per method
-  (`unlearn_lrs`): SalUn 3e-5 (calibration round 2); NPO, NPO-RT, GU on NPO-RT and Sharp MinMax (with its
-  `sharp_select`) after round 3, and until then an op
-  of theirs is refused unless it sets one (`@unlearn_lr=...`). GA and GradDiff are dropped (no rate forgot B
-  and kept A; PLAN.md); their code stays. VLA-Forget's
-  `vlaforget.lr` (2e-4, its paper's value) is PROVISIONAL too. SSD keeps its defaults (round 2).
+  (`unlearn_lrs`): SalUn 3e-5 (calibration rounds 2-3), NPO-RT 1e-5 (round 3); GU on NPO-RT, Sharp MinMax,
+  task arithmetic and RMU after round 4, and until then an op of theirs is refused unless it sets one
+  (`@unlearn_lr=...`). GA and GradDiff are dropped (no rate forgot B and kept A; PLAN.md); their code stays.
+  VLA-Forget's `vlaforget.lr` is 5e-5, its best calibrated trade-off (A 0.64, B 0.00; no rate kept A and
+  forgot B on LIBERO-Goal, METHODS.md). SSD keeps its defaults (round 2); the main run also runs ASSD.
 - NPO's β (depends on the scale of L_FM, see the probe losses); SSD's α, λ.
 - U ops draw retain data from all demos of the retained tasks, not from the 1000-frame replay buffer.

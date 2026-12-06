@@ -101,6 +101,6 @@ fi
 cp "$GR00T_DIR/examples/LIBERO/modality.json" "$DATASET/meta/"
 cp "$GR00T_DIR/examples/LIBERO/patches/episode_000082.mp4" "$DATASET/videos/chunk-000/observation.images.wrist_image/"
 
-# 5. Dataset statistics and a per-task report (also checks the A–E mapping against the data).
+# 5. Dataset statistics and a per-task report (also checks the A–J mapping against the data).
 "$MAIN_PY" "$VLU_PROJECT_DIR/scripts/prepare_data.py"
 echo "setup done"

@@ -66,6 +66,15 @@ class BenchmarkTests(unittest.TestCase):
             if item["kind"] == "eval":
                 self.assertTrue(item["tasks"])
                 self.assertEqual(item["seed"], 0)
+        # Drift names reach the tools as NAME=X..Y, split at the first "=": a method spec's overrides must not
+        # end up in the name (they are written "~"), while the node paths keep theirs.
+        from calibration_drift import spec
+        from vlu.drift.params import parse_drift
+        for name, x, y in main_drift.wanted(METHODS):
+            parsed, start, end = parse_drift(spec(name, x, y), self.run)
+            self.assertEqual((parsed, start.node.path, end.node.path), (name, x, y))
+            self.assertNotIn("=", name)
+            self.assertEqual(main_drift.label(name), name.replace("~", "=") if ":" in name else f"*{name}*")
 
     def test_new_methods_alone_still_plan_the_incidental_forgetting_control(self):
         plan = merge([], main_run.items(self.run, METHODS[1:]))

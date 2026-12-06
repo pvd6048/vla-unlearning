@@ -553,4 +553,10 @@ subprocess.run([sys.executable, str(ROOT / "scripts" / "results.py"), "--run", "
 rows = list(csv.reader(open(table)))
 assert rows[0] == ["node", "A", "B"] and len(rows) > 3 and all(len(r) == 3 for r in rows) and "[" in rows[2][1], rows[:3]
 print("results: --ci CSV has a well-formed column per evaluated task (A, B) in every row")
+# Before any eval exists (e.g. the first hours of a run), results.py prints an empty table, not a traceback.
+(RUNS_DIR / "no_evals_yet").mkdir(parents=True, exist_ok=True)
+empty = subprocess.run([sys.executable, str(ROOT / "scripts" / "results.py"), "--run", "no_evals_yet"],
+                       env=ENV, capture_output=True, text=True)
+assert empty.returncode == 0 and empty.stdout.split()[0] == "node", empty.stdout + empty.stderr
+print("results: a run without evals yet prints an empty table")
 print("ALL CALIBRATION CHECKS PASSED")

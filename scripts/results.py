@@ -43,7 +43,8 @@ def main():
             text += f" [{lo:.0%},{hi:.0%}]"
         return text
 
-    tasks = [t for t in TASKS if any(t in r for r in rows.values())]  # only tasks evaluated somewhere (calibration: A, B)
+    # Only tasks evaluated somewhere (calibration: A, B); before any eval exists, every task (an empty table).
+    tasks = [t for t in TASKS if any(t in r for r in rows.values())] or list(TASKS)
     header = ["node"] + tasks
     lines = [header] + [[p] + [cell(r[t]) if t in r else "-" for t in tasks] for p, r in rows.items()]
     width = max(len(line[0]) for line in lines)

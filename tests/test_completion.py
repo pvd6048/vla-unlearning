@@ -86,14 +86,50 @@ class CompletionTests(unittest.TestCase):
                 self.assertRaises(SystemExit):
             worker["main"]()
 
+    def test_eval_process_keeps_one_render_context_and_retries_framebuffer_errors(self):
+        # vlu/eval/libero_client.py: one env (one EGL render context) per simulator process; a task switch closes
+        # the previous one; "Offscreen framebuffer is not complete" (main run, 4 Dec) is retried, other errors not.
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("libero_client_under_test", ROOT / "vlu" / "eval" / "libero_client.py")
+        client = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(client)
+        opened, closed, failures = [], [], {"C": 2}
+
+        class Env:
+            def __init__(self, letter):
+                self.letter, self._env = letter, SimpleNamespace(close=lambda: closed.append(letter))
+
+        def make_env(letter):
+            if failures.get(letter):
+                failures[letter] -= 1
+                raise RuntimeError("Offscreen framebuffer is not complete, error 0x8cdd")
+            if letter == "X":
+                raise ValueError("LIBERO instruction differs")
+            opened.append(letter)
+            return Env(letter), [letter]
+
+        with patch.object(client, "make_env", make_env), patch.object(client.time, "sleep"), patch("builtins.print"):
+            for letter in "AABBC":
+                env, init = client.env_for(letter)
+                self.assertEqual((env.letter, init), (letter, [letter]))
+                self.assertLessEqual(len(opened) - len(closed), 1)  # never two contexts open in one process
+            self.assertEqual((opened, closed), (["A", "B", "C"], ["A", "B"]))  # C needed two retries
+            with self.assertRaisesRegex(ValueError, "instruction"):
+                client.env_for("X")  # not a render error: no retry
+            failures["D"] = client.RENDER_RETRIES
+            with self.assertRaisesRegex(RuntimeError, "framebuffer"):
+                client.env_for("D")  # still failing after every retry: the eval fails
+
     def test_training_worker_takes_ready_trainings_before_evals(self):
-        # Plan order puts a node's eval right after its training; a GPU that may train must still take the
-        # next ready training first (the critical path), and evaluate only when no training is ready. A
-        # worker that only evaluates is unaffected.
+        # Plan order puts a node's eval right after its training. With --prefer-train (run_local.sh, when another
+        # GPU only evaluates) a GPU that may train takes the next ready training first, and evaluates only when no
+        # training is ready; without it (no eval-only worker) plan order is kept, so evals are not all left to the
+        # end. A worker that only evaluates is unaffected.
         plan = [{"kind": "train", "node": "LA"}, {"kind": "eval", "node": "LA", "weights": "final", "seed": 0},
                 {"kind": "train", "node": "LA/LB"}, {"kind": "eval", "node": "LA/LB", "weights": "final", "seed": 0}]
-        for kinds, expected in (("train,eval,features", ["train:LA/LB", "eval:LA", "eval:LA/LB"]),
-                                ("eval", ["eval:LA", "eval:LA/LB"])):
+        for kinds, expected in (("train,eval,features --prefer-train", ["train:LA/LB", "eval:LA", "eval:LA/LB"]),
+                                ("train,eval,features", ["eval:LA", "train:LA/LB", "eval:LA/LB"]),
+                                ("eval --prefer-train", ["eval:LA", "eval:LA/LB"])):
             done, order = {"train:LA"}, []
             key = lambda i: f"{i['kind']}:{i['node']}"  # noqa: E731
             def status(run, item):
@@ -101,7 +137,7 @@ class CompletionTests(unittest.TestCase):
             def run_item(run, item):
                 order.append(key(item))
                 done.add(key(item))
-            with self.subTest(kinds=kinds), patch("sys.argv", ["worker", "--run", "test", "--kinds", kinds]), \
+            with self.subTest(kinds=kinds), patch("sys.argv", ["worker", "--run", "test", "--kinds", *kinds.split()]), \
                     patch.dict(worker, load_plan=lambda run: plan, status=status, is_ready=lambda run, item: True,
                                take=lambda run, item: True, run_item=run_item, someone_working=lambda *a, **k: False,
                                is_done=lambda run, item: key(item) in done):

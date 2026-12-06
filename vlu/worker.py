@@ -10,11 +10,12 @@ An item marked "optional": true (the calibration's drift features) is run like a
 counts as complete without it: if it fails, that is reported, not an error.
 The worker repeatedly takes the first item, in plan order, that is not done, not failed, ready (a
 train item needs its parent trained, the other kinds their node) and not taken by another worker,
-and runs it in a subprocess: vlu.run_op, slurm/eval.sbatch or vlu.drift.extract. A worker that may
-train takes a ready train item before any other kind: trainings are the critical path, and evals and
-features go to the workers that only evaluate, or wait until no training is ready (otherwise a training
-GPU would evaluate each node it had just trained while the next training waited). It exits when
-nothing is left that it can run.
+and runs it in a subprocess: vlu.run_op, slurm/eval.sbatch or vlu.drift.extract. With --prefer-train
+(scripts/run_local.sh sets it when another GPU only evaluates), it takes a ready train item before any other
+kind: trainings are the critical path, and the evals go to the eval-only worker (otherwise a training GPU
+would evaluate each node it had just trained while the next training waited). Without an eval-only worker
+that would push every eval and drift extraction to the end of the run, so plan order is kept then. It
+exits when nothing is left that it can run.
 
 Several workers may run at once: an item is taken by creating _claims/<item> (mkdir is atomic). A
 claim whose Slurm job has ended (time-out, crash) is stale and is taken over; an interrupted
@@ -298,6 +299,8 @@ def main():
                         help="check the plan (the items of --kinds) without starting work")
     parser.add_argument("--ready-only", action="store_true",
                         help="with --check-complete: only the items whose prerequisites are done, optional ones included")
+    parser.add_argument("--prefer-train", action="store_true",
+                        help="take ready train items before other kinds (when another worker only evaluates)")
     parser.add_argument("--no-fisher", action="store_true",
                         help="leave the features items that still compute a Fisher to other workers (a small GPU)")
     parser.add_argument("--fisher-left", action="store_true",
@@ -318,7 +321,7 @@ def main():
             require_complete(args.run, kinds)
             print("nothing left to do", flush=True)
             return
-        if "train" in kinds:  # trainings first (stable: plan order within each kind); see the module docstring
+        if args.prefer_train and "train" in kinds:  # trainings first (stable: plan order within each kind)
             pending = sorted(pending, key=lambda i: i["kind"] != "train")
         item = next((i for i in pending if is_ready(args.run, i) and fits(args.run, i, args.no_fisher) and take(args.run, i)), None)
         if item is None:

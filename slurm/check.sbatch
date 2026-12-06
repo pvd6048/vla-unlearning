@@ -1,7 +1,7 @@
 #!/bin/bash
 # Pre-flight checks on ONE small slice, before a long run on the cluster (scripts/run_local.sh does the
 # same on a machine without Slurm; slurm/run.sbatch runs it on its first launch): the base tests
-# (tests/README.md), and every task A-E exists in LIBERO-Goal with its training instruction and enough
+# (tests/README.md), and every task A-J exists in LIBERO-Goal with its training instruction and enough
 # initial states (scripts/check_tasks.py; else a task's first eval fails, hours into the run). Exit code 0
 # only if everything passed. Options go to scripts/check_tasks.py, e.g. --required A,B (the calibration's
 # tasks: a problem with another task is then only a warning).
