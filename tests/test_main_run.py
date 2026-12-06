@@ -7,6 +7,7 @@ Plain Python (no torch, no GPU).
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -97,6 +98,42 @@ assert json.loads((RUNS_DIR / "goal_s0" / "run.json").read_text())["seed"] == 0
 subprocess.run([sys.executable, str(ROOT / "scripts" / "main_run.py")], env=ENV, check=True, capture_output=True)
 assert load_plan("goal_s0") == written
 print("main_run: writes the plan of run goal_s0 (seed 0); a rerun leaves it as it is")
+
+# A run whose folder holds an earlier training's outputs but not its weights (deleted to start again) is refused
+# before anything is written: the workers would retrain the models but count the old evals as done.
+def plan_stale(name, setup):
+    root = RUNS_DIR / name
+    shutil.rmtree(root, ignore_errors=True)
+    setup(root)
+    out = subprocess.run([sys.executable, str(ROOT / "scripts" / "main_run.py"), "--run", name, "--seed", "0"],
+                         env=ENV, capture_output=True, text=True)
+    return out, (root / "plan.json").exists()
+
+def old_eval(root):  # LA/LB was trained and evaluated before; its weights were deleted
+    d = root / "LA" / "LB" / "eval" / "final_seed0"
+    d.mkdir(parents=True)
+    (d / "A.json").write_text("{}")
+    (root / "LA" / "LB" / "cost.json").write_text("{}")
+
+def orphan_child(root):  # LA retrains but LA/LB, trained on the old LA, is still there
+    (root / "LA" / "LB").mkdir(parents=True)
+    (root / "LA" / "LB" / "weights.safetensors").write_text("x")
+
+def crashed(root):  # an interrupted first attempt: its op.json and cache are meant to be reused
+    d = root / "LA" / "LB" / "LC" / "UB-salun"
+    d.mkdir(parents=True)
+    (d / "op.json").write_text("{}")
+    (d / "salun_mask.pt").write_text("x")
+
+for name, setup, reason in (("stale_eval", old_eval, "LA/LB (cost.json, eval results)"),
+                            ("stale_child", orphan_child, "LA (trained nodes below it)")):
+    out, written = plan_stale(name, setup)
+    assert out.returncode != 0 and reason in out.stderr and "move the run aside" in out.stderr, out.stderr
+    assert not written
+out, written = plan_stale("crashed_attempt", crashed)
+assert out.returncode == 0 and written, out.stderr
+print("main_run: a run with an earlier training's evals or trained children but no weights is refused, unwritten; "
+      "a crashed attempt's leftovers are not")
 
 # --- The report on a fake run, with known probe losses ----------------------------------------------
 TASKS = "ABCDEFGHIJ"

@@ -31,12 +31,13 @@ run_local.sh --main then adds their tails and keeps everything already done.
 Cost, from the main run of 4 Dec on the guide's A6000s (S1, the first seven ops, with four methods: 130 min for
 the first learned task, 193 min per learning op with replay, 15-27 min per unlearning op, VLA-Forget ~40; ~5 min
 per task evaluated; it took ~51 h, about twice the ideal 25 h: the first three ops are one chain, and the
-training GPUs also evaluated, which --prefer-train now avoids). The full S8 plan with the six methods below:
-54 learning ops and 15 trained unlearning ops, ~175 GPU-hours of training. Continuing the run of 4 Dec (all its
-57 items kept): 39 learning and 9 unlearning ops, ~128 GPU-hours, ~64 h on two training GPUs, realistically 3-4
-days, and 322 task evaluations (~27 GPU-hours, on the eval-only GPU). Each further method adds its tail: 7
-learning and 3 unlearning ops, ~23 GPU-hours. Disk: ~6.5 GB per trained node (purge's are hard links to its
-parent's): ~310 GB more for the continuation, ~45 GB per further method.
+training GPUs also evaluated, which --prefer-train now avoids). From scratch, the S8 plan with the six methods
+below (154 items): 54 learning ops and 15 trained unlearning ops, ~176 GPU-hours of training, ~88 h on two
+training GPUs, realistically 4.5-5.5 days (the longest chain of dependent ops is ~32 h, so the work, not the
+chain, sets the length), and 405 task evaluations (~34 GPU-hours, mostly on the eval-only GPU). Continuing the
+run of 4 Dec instead (its 57 items kept): 39 learning and 9 unlearning ops, ~128 GPU-hours, 3-4 days. Each
+further method adds its tail: 7 learning and 3 unlearning ops, ~23 GPU-hours. Disk: ~6.5 GB per trained node
+(purge's are hard links to its parent's): ~450 GB from scratch, ~45 GB per further method.
 """
 
 import argparse
@@ -45,7 +46,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from submit import build_items, make_parser, merge, warn_recipe_changes  # noqa: E402
+from submit import build_items, make_parser, merge, refuse_stale, warn_recipe_changes  # noqa: E402
 from vlu.nodes import run_seed  # noqa: E402
 from vlu.worker import load_plan, plan_path, write_plan  # noqa: E402
 
@@ -102,6 +103,7 @@ def main():
         plan = merge(load_plan(args.run), items(args.run, methods))
     except ValueError as error:
         sys.exit(f"cannot plan: {error}")
+    refuse_stale(args.run, plan)  # before writing: a stale run is left exactly as it was
     write_plan(args.run, plan)
     warn_recipe_changes(args.run, plan)
     print(f"main run plan {plan_path(args.run)}: stream {STREAM}, {len(plan)} items; methods {', '.join(methods)}")

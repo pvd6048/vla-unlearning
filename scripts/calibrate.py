@@ -38,7 +38,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from submit import merge, warn_recipe_changes  # noqa: E402
+from submit import merge, refuse_stale, warn_recipe_changes  # noqa: E402
 from vlu.config import RUNS_DIR  # noqa: E402
 from vlu.nodes import Node, check_op, run_seed  # noqa: E402
 from vlu.worker import item_key, load_plan, plan_path, someone_working, write_plan  # noqa: E402
@@ -236,6 +236,7 @@ def main():
         if item_key(item) not in keys:
             print(f"no longer planned (kept on disk, not run again): {item_key(item)}")
     plan = merge([i for i in old if item_key(i) in keys], wanted)
+    refuse_stale(args.run, plan)  # before writing: a stale run is left exactly as it was
     write_plan(args.run, plan)
     warn_recipe_changes(args.run, plan)
     print(f"calibration plan {plan_path(args.run)}: {len(plan)} items, {len(VARIANTS)} unlearning variants")

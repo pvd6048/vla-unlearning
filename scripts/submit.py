@@ -101,6 +101,39 @@ def build_items(args) -> list[dict]:
     return items
 
 
+def stale_outputs(run: str, plan: list[dict]) -> list[str]:
+    """Planned nodes whose folder holds the outputs of an earlier, completed training although the node is not
+    trained now (its weights were deleted): a cost.json (written only when an op completes), eval results or
+    drift files, or a trained node below it (trained on the earlier weights). The workers would retrain the
+    node but count those evals and features as done, mixing old results with the new model. A crashed
+    attempt leaves none of these, so its caches (SalUn's mask, VLA-Forget's boundary set) still count."""
+    nodes = {i["node"]: Node.from_path(run, i["node"]) for i in plan if i["kind"] == "train"}
+    stale = []
+    for path, node in nodes.items():
+        if node.done:
+            continue
+        reasons = [what for what, found in (
+            ("cost.json", (node.dir / "cost.json").exists()),
+            ("eval results", any(node.dir.glob("eval/*/*.json"))),
+            ("drift files", any(node.dir.glob("drift/*"))),
+            ("trained nodes below it", any(other.done for p, other in nodes.items() if p.startswith(path + "/"))),
+        ) if found]
+        if reasons:
+            stale.append(f"{path or 'base'} ({', '.join(reasons)})")
+    return stale
+
+
+def refuse_stale(run: str, plan: list[dict]) -> None:
+    """Stop planning (before the plan is written) if the run holds stale outputs (stale_outputs)."""
+    stale = stale_outputs(run, plan)
+    if stale:
+        sys.exit(f"run {run} holds outputs of an earlier training whose weights are gone, which the new run would "
+                 f"mix with its own results: {'; '.join(stale[:5])}{' ...' if len(stale) > 5 else ''} ({len(stale)} "
+                 f"nodes). To start from scratch, move the run aside first, e.g. "
+                 f"mv {RUNS_DIR / run} {RUNS_DIR / '_archive' / run} (nothing is deleted); to continue it, restore "
+                 f"the weights.")
+
+
 def warn_recipe_changes(run: str, plan: list[dict]) -> list[str]:
     """Print (and return) a warning for every trained node of the plan whose op.json records other
     values for the fields its op depends on than the current code would use (e.g. a default changed
@@ -204,6 +237,7 @@ def main():
     except ValueError as error:
         sys.exit(f"cannot plan: {error}")
     warn_recipe_changes(args.run, plan)
+    refuse_stale(args.run, plan)
     if args.dry_run:
         for item in plan:
             print(f"{status(args.run, item):8s} {item_key(item)}" + (f"  tasks {','.join(item['tasks'])}" if item["kind"] == "eval" else ""))
