@@ -120,6 +120,29 @@ class CompletionTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "framebuffer"):
                 client.env_for("D")  # still failing after every retry: the eval fails
 
+    @unittest.skipIf(os.name == "nt", "vlu.worker imports fcntl (Linux)")
+    def test_failed_eval_is_tried_again_before_it_counts_as_failed(self):
+        # Evals fail when another program fills the GPU (main run of 7-11 Dec): the worker tries again after
+        # EVAL_RETRY_PAUSES; a training is not retried (it resumes on the next launch instead).
+        import vlu.worker as w
+        for kind, outcomes, failed, runs in (("eval", [1, 1, 0], False, 3), ("eval", [1, 1, 1], True, 3),
+                                             ("train", [1], True, 1)):
+            with self.subTest(kind=kind, outcomes=outcomes), tempfile.TemporaryDirectory() as tmp:
+                results, slept, item = list(outcomes), [], {"kind": kind, "node": "LA", "weights": "final", "seed": 0,
+                                                            "tasks": ["A"], "save_at": []}
+                done = {"yes": False}
+                def run(cmd, **kwargs):
+                    code = results.pop(0)
+                    done["yes"] = code == 0
+                    return SimpleNamespace(returncode=code)
+                with patch.object(w, "RUNS_DIR", Path(tmp)), patch.object(w.subprocess, "run", run), \
+                     patch.object(w, "is_done", lambda r, i: done["yes"]), patch.object(w, "command", lambda r, i: ["x"]), \
+                     patch.object(w.time, "sleep", slept.append), patch("builtins.print"):
+                    w.run_item("test", item)
+                    self.assertEqual(w.failed_file("test", item).exists(), failed)
+                self.assertEqual(len(outcomes) - len(results), runs)
+                self.assertEqual(slept, list(w.EVAL_RETRY_PAUSES)[:runs - 1])
+
     def test_training_worker_takes_ready_trainings_before_evals(self):
         # Plan order puts a node's eval right after its training. With --prefer-train (run_local.sh, when another
         # GPU only evaluates) a GPU that may train takes the next ready training first, and evaluates only when no

@@ -41,40 +41,28 @@ If the disk with space is not where you want the code, you can instead put the l
 `echo 'export VLU_STORE=/big/disk/vla-unlearning' > slurm/env.local.sh` before the setup step. The
 `.tar.gz` is then written to that directory.
 
-## Main run on all ten tasks (next, before round 4)
+## Main run: finish it (next, before round 4)
 
-Thank you for the main run of 4 December (five tasks, four methods). This runs the full main run from scratch:
-it trains the policy on all ten LIBERO-Goal tasks one after another, unlearns three of them along the way with
-each of six methods, evaluates every model in the simulator on every task it has seen, and at the end compares
-the trained models (drift metrics; if that comparison fails it says so with a WARNING but the run still counts
-as complete). The run of 4 December is moved to an archive folder first (nothing is deleted). Please run it
-before round 4 below, not at the same time: both use all GPUs. In the `vla-unlearning` folder:
+Thank you for the ten-task main run. It completed all but 6 of its 154 items: 5 evaluations failed because
+another program filled the evaluation GPU at the time (they are now tried again automatically after a pause),
+and one VLA-Forget step stopped on a check that was too strict (fixed). Running it again does only those and what
+depends on them (about 8 hours); everything else is kept. Please do **not** move the run aside this time. In the
+`vla-unlearning` folder:
 
 ```bash
-mv main_test.tar.gz main_test_s1.tar.gz                   # keep the last file; this run writes its name again
+mv main_test.tar.gz main_test_ten_tasks_1.tar.gz          # keep the last file; this writes its name again
 git pull
-git log -1 --format='%h %ad' --date=short               # must be dated 2026-12-06 or later
-source slurm/env.sh && mkdir -p "$VLU_RUNS_DIR/_archive" && mv "$VLU_RUNS_DIR/goal_s0" "$VLU_RUNS_DIR/_archive/goal_s0_4dec"
+git log -1 --format='%h %ad' --date=short               # must be dated 2026-12-11 or later
 tmux new -s main
-df -h .                                                   # needs about 500 GB free
-bash scripts/run_local.sh --main                          # expect about 4.5-5.5 days
+bash scripts/run_local.sh --main                          # about 8 hours
 ```
 
-- **Is it the new code?** Once it runs, it prints
-  `main run plan .../goal_s0/plan.json: stream S8, 154 items; methods purge, ssd, ssd@ssd_adaptive=1, salun, npo_rt, vlaforget`.
-  If the line differs, please stop and send it to us. Before training it checks in the simulator that all ten
-  tasks exist (`task A OK` ... `task J OK` in `environment.txt`).
-- **If planning stops with `holds outputs of an earlier training`**, the old run is still in place (the `mv`
-  line above was skipped or failed): run that line, then `bash scripts/run_local.sh --main` again.
-- **Please keep other programs off the GPUs** for the whole run: it trains on every GPU with 44 GB free. If
-  fewer can train it prints a WARNING with the slowdown (with one training GPU, about twice as long).
-- **Memory (RAM):** each training job holds the demonstrations of up to ten tasks (about 20 GB), and the
-  evaluations run 20 simulator processes per GPU: plan for about 100 GB of RAM in use (the machine has 251 GB).
-- **What to send back:** when it finishes, it prints `main_<hostname>.tar.gz` (logs, tables and short
-  videos, about 100 MB, no model weights).
-- **If something goes wrong:** everything in "If something goes wrong" below applies with `--main`
-  added, e.g. `bash scripts/run_local.sh --main --pack`. Progress:
-  `source slurm/env.sh && $MAIN_PY scripts/submit.py --run goal_s0 --workers none`.
+- **Is it the new code?** It prints `main run plan .../goal_s0/plan.json: stream S8, 154 items; methods purge, ssd,
+  ssd@ssd_adaptive=1, salun, npo_rt, vlaforget` and then retries the 6 failed items. If planning stops with
+  `holds outputs of an earlier training`, please send us that message (do not move anything).
+- **Please keep other programs off all three GPUs**, including the A5000: the evaluations run there.
+- **What to send back:** when it finishes, `main_<hostname>.tar.gz`, as before.
+- **If something goes wrong:** everything in "If something goes wrong" below applies with `--main` added.
 - **Adding methods later:** we will ask you to `git pull` and run `bash scripts/run_local.sh --main`
   again. It adds the new methods and keeps everything already done.
 

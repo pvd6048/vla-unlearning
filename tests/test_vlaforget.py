@@ -53,6 +53,16 @@ with torch.no_grad():
 assert lora.merge(holder, ad)["l.weight"] < 0.5
 print("2. LoRA: gaussian init, identity at init, merged == adapted, retained delta 1 (fp32) / reported lost (bf16)")
 
+# The merge check: the third request of the main run of 7-11 Dec (every delta kept; task F's small probe loss moved by
+# 2.05% but 0.0014) is a faithful merge; a loss that really moves, or a lost delta, is not.
+before = {"A": 1.4406, "B": 0.4104, "F": 0.0666, "H": 0.0747}
+after = {"A": 1.4413, "B": 0.4107, "F": 0.0680, "H": 0.0755}
+kept = {"v.fc2.weight": 1.0025, "dit.to_q.weight": 1.0}
+assert vf.merge_problem(before, after, kept, 0.01) is None
+assert "probe loss of B" in vf.merge_problem(before, {**after, "B": 0.45}, kept, 0.01)
+assert "v.fc2.weight holds only 40%" in vf.merge_problem(before, after, {**kept, "v.fc2.weight": 0.4}, 0.01)
+print("2b. merge check: rounding-level changes of small probe losses pass; a moved loss or a lost delta fails")
+
 # --- 3. Fake GR00T-shaped model --------------------------------------------------------------
 from fakes import Demos, Fake, P, Proc, collate, install, make_sample  # noqa: E402
 
@@ -287,12 +297,15 @@ print("7. boundary set: same frames and same global RNG state whether computed o
 
 # --- 7. A merge that changes the model beyond the tolerance fails the op -----------------------------
 strict = dataclasses.replace(recipe, vlaforget=dataclasses.replace(recipe.vlaforget, merge_tolerance=1e-12))
+merge_abs_tolerance, vf.MERGE_ABS_TOLERANCE = vf.MERGE_ABS_TOLERANCE, 0.0  # any change counts (restored below)
 node4 = Node.from_path("vf_tol", "LA/LB/LC/UB-vlaforget"); node4.dir.mkdir(parents=True)
 m4 = Fake().cuda(); m4.load_state_dict(base_state)
 try:
     plan_op(node4, strict).custom_train(OpContext(node4, m4, demos, proc, ctx.modality_configs, seed=0), probes)
     raise AssertionError("a merge beyond the tolerance must fail the op")
 except RuntimeError as e:
-    assert "merging the adapters changed a probe loss" in str(e)
+    assert "merging the adapters changed the probe loss of" in str(e), e
+finally:
+    vf.MERGE_ABS_TOLERANCE = merge_abs_tolerance
 print("8. merge beyond tolerance -> the op fails (node not saved)")
 print("ALL VLA-FORGET CHECKS PASSED")

@@ -63,6 +63,14 @@ from vlu.train import jsonl_logger, probe_losses
 
 EPS = 1e-8
 STAGES = ("vision", "projector", "reasoning")
+# The merge check (merge_problem): a probe loss counts as changed by the merge only if it moved by more than
+# cfg.merge_tolerance relative AND by more than MERGE_ABS_TOLERANCE; and every adapter's delta must survive the merge
+# (MIN_RETAINED_DELTA). The merges of the main run of 7-11 Dec kept every delta (retained 1.000-1.0025) and moved the
+# probe losses by 0.002-0.003 (bf16 rounding of the adapted vs the merged forward pass); the third request failed the
+# purely relative 1% check on a small loss (task F: 0.0666 -> 0.0680, 2.05%). A merge that really loses the
+# update (bf16 weights too coarse for the delta) keeps < 0.5 of it (tests/test_vlaforget.py).
+MERGE_ABS_TOLERANCE = 0.01
+MIN_RETAINED_DELTA = 0.9
 
 
 # --- Where things are in GR00T N1.6 -------------------------------------------------------------
@@ -300,6 +308,21 @@ def boundary_set(ctx: OpContext, ref, ref_taps, forget_task: str, retain_tasks: 
 # --- The op ---------------------------------------------------------------------------------------
 
 
+def merge_problem(before: dict, after: dict, retained: dict, tolerance: float) -> str | None:
+    """Why the merged model is not the adapted one, or None. before/after: probe losses around the merge;
+    retained: per merged weight, the fraction of the adapter's delta the merged weight holds."""
+    changed = {t: (abs(after[t] - before[t]), abs(after[t] - before[t]) / max(abs(before[t]), 1e-12)) for t in before}
+    moved = {t: c for t, c in changed.items() if c[1] > tolerance and c[0] > MERGE_ABS_TOLERANCE}
+    if moved:
+        t, (a, r) = max(moved.items(), key=lambda kv: kv[1][1])
+        return f"merging the adapters changed the probe loss of {t} by {r:.2%} ({a:.4f}; > {tolerance:.0%} and > {MERGE_ABS_TOLERANCE})"
+    lost = {n: f for n, f in retained.items() if f < MIN_RETAINED_DELTA}
+    if lost:
+        n, f = min(lost.items(), key=lambda kv: kv[1])
+        return f"the merged weight {n} holds only {f:.0%} of its adapter's delta (< {MIN_RETAINED_DELTA:.0%})"
+    return None
+
+
 def stage_steps(total: int, ratio: tuple) -> list[int]:
     steps = [math.floor(total * r / sum(ratio)) for r in ratio]
     steps[-1] += total - sum(steps)
@@ -425,12 +448,13 @@ def run(ctx: OpContext, probes: dict, recipe: Recipe, forget_task: str, retain_t
     if not all(math.isfinite(v) for values in (before, after, rel) for v in values.values()):
         raise FloatingPointError("VLA-Forget merge produced non-finite probe losses or relative changes")
     report["merge"] = {"retained_delta_fraction": retained, "frozen_overrides": overrides, "probe_before": before,
-                       "probe_after": after, "max_relative_change": max(rel.values())}
+                       "probe_after": after, "max_relative_change": max(rel.values()),
+                       "max_absolute_change": max(abs(after[t] - before[t]) for t in before)}
     log({"step": done, "stage": "merged", "probe": after, "min_retained_delta": min(retained.values())})
     (node.dir / "vlaforget.json").write_text(json.dumps(report, indent=2, default=str) + "\n")
-    if max(rel.values()) > cfg.merge_tolerance:
+    problem = merge_problem(before, after, retained, cfg.merge_tolerance)
+    if problem:
         # The merged model is not the model that was trained (e.g. bf16 weights lost the deltas): do not
         # save it as this node. vlaforget.json shows how much of each delta survived.
-        raise RuntimeError(f"merging the adapters changed a probe loss by {max(rel.values()):.2%} "
-                           f"(> {cfg.merge_tolerance:.0%}); see {node.dir / 'vlaforget.json'}")
+        raise RuntimeError(f"{problem}; see {node.dir / 'vlaforget.json'}")
     return report

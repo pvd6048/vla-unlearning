@@ -269,6 +269,13 @@ def command(run: str, item: dict) -> list[str]:
             item["weights"], str(item["seed"]), str(item.get("videos", 0))]
 
 
+# An eval that fails is tried again after these pauses (seconds) before it counts as failed. Evals are idempotent
+# (finished tasks are skipped), and on a shared machine they fail when another program fills the GPU: in the main
+# run of 7-11 Dec five evals on the eval-only GPU failed on a CUDA OOM, a cuBLAS allocation or an EGL framebuffer
+# while three foreign 6 GiB processes held it; evals before and after them on the same GPU succeeded.
+EVAL_RETRY_PAUSES = (600, 1800)
+
+
 def run_item(run: str, item: dict) -> None:
     key = item_key(item)
     log = RUNS_DIR / run / "_logs" / f"{file_name(item)}.{JOB}.log"
@@ -276,8 +283,16 @@ def run_item(run: str, item: dict) -> None:
     cmd = command(run, item)
     print(f"[{time.strftime('%H:%M:%S')}] start {key}\n    {' '.join(cmd)}\n    log: {log}", flush=True)
     start = time.time()
-    with open(log, "a") as f:
-        code = subprocess.run(cmd, stdout=f, stderr=subprocess.STDOUT).returncode
+    pauses = list(EVAL_RETRY_PAUSES) if item["kind"] == "eval" else []
+    while True:
+        with open(log, "a") as f:
+            code = subprocess.run(cmd, stdout=f, stderr=subprocess.STDOUT).returncode
+        if (code == 0 and is_done(run, item)) or not pauses:
+            break
+        pause = pauses.pop(0)
+        print(f"[{time.strftime('%H:%M:%S')}] {key} failed (exit code {code}); trying again in {pause // 60} min "
+              f"(another program may hold the GPU)", flush=True)
+        time.sleep(pause)
     minutes = (time.time() - start) / 60
     if code == 0 and is_done(run, item):
         print(f"[{time.strftime('%H:%M:%S')}] done  {key} ({minutes:.0f} min)", flush=True)
